@@ -307,7 +307,9 @@ function _drawDancer(ctx, cx, groundY, liftL, liftR, ph, P) {
 
   // Hip position — body is LOW due to squat
   const hipY = groundY - 88;
-  const hipX = cx + sn2 * 3;
+  // Lateral drift — slow side-to-side travel across stage
+  const drift = Math.sin(phase * 0.04) * 38;
+  const hipX = cx + drift + sn2 * 3;
 
   // Torso top
   const torsoLen = 52;
@@ -628,6 +630,7 @@ function startRound(){
   crashPoint=generateCrashPoint(); currentMult=1.00; gameRunning=true; crashedPose=false;
   document.getElementById('crash-label').classList.remove('show');
   document.getElementById('mult-display').className='mult-display';
+  resumeAudio();
   let lastTime=null;
   const BASE_SPEED=0.00006;
   function tick(ts){
@@ -685,7 +688,6 @@ function cashout(){
 }
 
 function startCountdown(){
-  if(soundEnabled)audioEl.playbackRate=0.7;
   let secs=5;
   document.getElementById('mult-display').textContent='⏳ '+secs+'s';
   document.getElementById('bet-btn').disabled=false;
@@ -734,9 +736,42 @@ function setAudioSpeed(mult){
   audioEl.playbackRate=Math.min(2.5,1.0+Math.log(Math.max(1,mult))*0.35);
 }
 function playCrashSound(){
-  if(!soundEnabled||!audioEl)return;
-  audioEl.playbackRate=0.3;
-  setTimeout(()=>{if(audioEl)audioEl.playbackRate=1.0;},1000);
+  // Stop music immediately
+  if(audioEl){ audioEl.pause(); audioEl.currentTime=0; audioStarted=false; }
+  if(!soundEnabled) return;
+  // Explosion sound via Web Audio
+  try{
+    const actx = new(window.AudioContext||window.webkitAudioContext)();
+    // Low boom
+    const buf = actx.createBuffer(1, actx.sampleRate*0.8, actx.sampleRate);
+    const d = buf.getChannelData(0);
+    for(let i=0;i<d.length;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,1.2)*0.9;
+    const src = actx.createBufferSource();
+    const gain = actx.createGain();
+    const filt = actx.createBiquadFilter();
+    src.buffer=buf; filt.type='lowpass'; filt.frequency.value=280;
+    gain.gain.setValueAtTime(1,actx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001,actx.currentTime+0.8);
+    src.connect(filt); filt.connect(gain); gain.connect(actx.destination);
+    src.start();
+    // High crackle layer
+    const buf2 = actx.createBuffer(1, actx.sampleRate*0.4, actx.sampleRate);
+    const d2 = buf2.getChannelData(0);
+    for(let i=0;i<d2.length;i++) d2[i]=(Math.random()*2-1)*Math.pow(1-i/d2.length,0.5)*0.5;
+    const src2=actx.createBufferSource(), g2=actx.createGain(), f2=actx.createBiquadFilter();
+    src2.buffer=buf2; f2.type='highpass'; f2.frequency.value=800;
+    g2.gain.setValueAtTime(0.4,actx.currentTime); g2.gain.exponentialRampToValueAtTime(0.001,actx.currentTime+0.4);
+    src2.connect(f2); f2.connect(g2); g2.connect(actx.destination);
+    src2.start();
+  }catch(e){}
+}
+
+function resumeAudio(){
+  if(!soundEnabled||!audioEl) return;
+  audioEl.currentTime=0;
+  audioEl.playbackRate=1.0;
+  audioEl.play().catch(()=>{});
+  audioStarted=true;
 }
 
 // ── MENU ──
